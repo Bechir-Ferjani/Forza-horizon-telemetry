@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forza Telemetry</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0f;
+      --surface: #16181d;
+      --border: #2a2d36;
+      --accent: #00d4ff;
+      --accent2: #ff4d6d;
+      --green: #39d353;
+      --yellow: #e3a03c;
+      --text: #e8eaf0;
+      --muted: #6b7280;
+      --font-mono: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.3s;
+    }
+    .dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .dot.waiting { background: var(--yellow); animation: pulse 1.4s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; } 50% { opacity: 0.3; }
+    }
+
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 400px;
+      gap: 0;
+      height: calc(100vh - 49px);
+    }
+
+    /* ---- LEFT: metrics ---- */
+    .metrics {
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+    }
+
+    /* big KPI row */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .kpi {
+      text-align: center;
+    }
+
+    .kpi-value {
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--accent);
+    }
+
+    .kpi-value.gear { font-size: 48px; color: var(--accent2); }
+
+    .kpi-label {
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* bar metrics */
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 7px;
+    }
+    .bar-row:last-child { margin-bottom: 0; }
+
+    .bar-label { width: 90px; color: var(--muted); font-size: 11px; flex-shrink: 0; }
+    .bar-track {
+      flex: 1;
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.1s linear;
+    }
+    .bar-fill.accel  { background: var(--green); }
+    .bar-fill.brake  { background: var(--accent2); }
+    .bar-fill.clutch { background: var(--yellow); }
+    .bar-fill.hand   { background: #a855f7; }
+    .bar-val { width: 34px; text-align: right; color: var(--text); font-size: 11px; }
+
+    /* steer arc */
+    .steer-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .steer-arc {
+      position: relative;
+      width: 90px; height: 90px;
+    }
+
+    .steer-arc svg { width: 100%; height: 100%; }
+
+    /* wheel temps */
+    .wheel-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 6px;
+      max-width: 220px;
+      margin: 0 auto;
+    }
+
+    .wheel-cell {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px;
+      text-align: center;
+    }
+
+    .wheel-temp {
+      font-size: 18px;
+      font-weight: 700;
+      transition: color 0.3s;
+    }
+
+    .wheel-pos { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+    /* suspension bars */
+    .susp-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .susp-cell { display: flex; flex-direction: column; gap: 4px; }
+    .susp-label { font-size: 10px; color: var(--muted); }
+    .susp-bar-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .susp-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 4px;
+      transition: width 0.1s;
+    }
+
+    /* lap info */
+    .lap-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      text-align: center;
+    }
+
+    .lap-time { font-size: 20px; color: var(--text); }
+    .lap-label { font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+    /* ---- RIGHT: JSON panel ---- */
+    .json-panel {
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      background: #0a0b0e;
+    }
+
+    .json-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .json-toolbar span { font-size: 11px; color: var(--muted); }
+
+    .btn {
+      background: var(--border);
+      border: none;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: #3a3d48; }
+    .btn.active { background: var(--accent); color: #000; }
+
+    #json-output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre;
+    }
+
+    /* JSON syntax colors */
+    .jk { color: #79b8ff; }   /* key */
+    .js { color: #85e89d; }   /* string */
+    .jn { color: #f78166; }   /* number */
+    .jb { color: #d2a8ff; }   /* bool/null */
+    .jp { color: var(--muted); }  /* punctuation */
+
+    /* waiting overlay */
+    #waiting {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(13,13,15,0.95);
+      z-index: 10;
+    }
+
+    #waiting h2 { color: var(--accent); font-size: 16px; letter-spacing: 2px; }
+    #waiting p  { color: var(--muted); font-size: 12px; text-align: center; line-height: 1.8; }
+
+    .spinner {
+      width: 32px; height: 32px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #packet-counter { font-size: 11px; color: var(--muted); }
+
+    /* RPM bar */
+    .rpm-track {
+      width: 100%;
+      height: 10px;
+      background: var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .rpm-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--green) 0%, var(--yellow) 70%, var(--accent2) 100%);
+      border-radius: 5px;
+      transition: width 0.1s linear;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>&#9660; Forza Telemetry</h1>
+  <div class="status-badge">
+    <div class="dot waiting" id="status-dot"></div>
+    <span id="status-text">Waiting for Forza...</span>
+    <span id="packet-counter"></span>
+  </div>
+</header>
+
+<div class="main" style="position:relative">
+
+  <div id="waiting">
+    <div class="spinner"></div>
+    <h2>WAITING FOR DATA</h2>
+    <p>
+      In Forza: <strong>Settings → HUD and Gameplay → Data Out</strong><br>
+      Set IP to this machine's local IP<br>
+      Set Port to <strong id="udp-port-hint">7777</strong><br>
+      Packet Format: <strong>Car Dash</strong>
+    </p>
+  </div>
+
+  <!-- LEFT: metrics -->
+  <div class="metrics">
+
+    <!-- KPIs -->
+    <div class="card">
+      <div class="section-title">Core</div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-value" id="kpi-speed">--</div>
+          <div class="kpi-label">km/h</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-value" id="kpi-rpm">--</div>
+          <div class="kpi-label">RPM</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-value gear" id="kpi-gear">-</div>
+          <div class="kpi-label">Gear</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-value" id="kpi-boost">--</div>
+          <div class="kpi-label">Boost</div>
+        </div>
+      </div>
+      <div class="rpm-track"><div class="rpm-fill" id="rpm-bar" style="width:0%"></div></div>
+    </div>
+
+    <!-- Inputs -->
+    <div class="card">
+      <div class="section-title">Driver Inputs</div>
+      <div class="bar-row">
+        <div class="bar-label">Throttle</div>
+        <div class="bar-track"><div class="bar-fill accel" id="bar-accel" style="width:0%"></div></div>
+        <div class="bar-val" id="val-accel">0</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">Brake</div>
+        <div class="bar-track"><div class="bar-fill brake" id="bar-brake" style="width:0%"></div></div>
+        <div class="bar-val" id="val-brake">0</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">Clutch</div>
+        <div class="bar-track"><div class="bar-fill clutch" id="bar-clutch" style="width:0%"></div></div>
+        <div class="bar-val" id="val-clutch">0</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">Handbrake</div>
+        <div class="bar-track"><div class="bar-fill hand" id="bar-hand" style="width:0%"></div></div>
+        <div class="bar-val" id="val-hand">0</div>
+      </div>
+    </div>
+
+    <!-- Steering -->
+    <div class="card">
+      <div class="section-title">Steering</div>
+      <div class="steer-wrap">
+        <svg id="steer-svg" viewBox="0 0 100 100" width="90" height="90">
+          <circle cx="50" cy="50" r="40" fill="none" stroke="#2a2d36" stroke-width="4"/>
+          <line id="steer-needle" x1="50" y1="50" x2="50" y2="12"
+                stroke="#00d4ff" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="50" cy="50" r="5" fill="#00d4ff"/>
+        </svg>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div>
+            <div style="color:var(--muted);font-size:10px">STEER</div>
+            <div id="steer-val" style="font-size:20px;color:var(--accent)">0</div>
+          </div>
+          <div>
+            <div style="color:var(--muted);font-size:10px">DRIVETRAIN</div>
+            <div id="kpi-drive" style="font-size:14px">--</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tire temps -->
+    <div class="card">
+      <div class="section-title">Tire Temperatures (°C)</div>
+      <div class="wheel-grid">
+        <div class="wheel-cell">
+          <div class="wheel-temp" id="tt-fl">--</div>
+          <div class="wheel-pos">FL</div>
+        </div>
+        <div class="wheel-cell">
+          <div class="wheel-temp" id="tt-fr">--</div>
+          <div class="wheel-pos">FR</div>
+        </div>
+        <div class="wheel-cell">
+          <div class="wheel-temp" id="tt-rl">--</div>
+          <div class="wheel-pos">RL</div>
+        </div>
+        <div class="wheel-cell">
+          <div class="wheel-temp" id="tt-rr">--</div>
+          <div class="wheel-pos">RR</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Suspension -->
+    <div class="card">
+      <div class="section-title">Suspension Travel</div>
+      <div class="susp-grid">
+        <div class="susp-cell">
+          <div class="susp-label">FL</div>
+          <div class="susp-bar-track"><div class="susp-bar-fill" id="susp-fl" style="width:0%"></div></div>
+        </div>
+        <div class="susp-cell">
+          <div class="susp-label">FR</div>
+          <div class="susp-bar-track"><div class="susp-bar-fill" id="susp-fr" style="width:0%"></div></div>
+        </div>
+        <div class="susp-cell">
+          <div class="susp-label">RL</div>
+          <div class="susp-bar-track"><div class="susp-bar-fill" id="susp-rl" style="width:0%"></div></div>
+        </div>
+        <div class="susp-cell">
+          <div class="susp-label">RR</div>
+          <div class="susp-bar-track"><div class="susp-bar-fill" id="susp-rr" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lap times -->
+    <div class="card">
+      <div class="section-title">Race Info</div>
+      <div class="lap-grid">
+        <div>
+          <div class="lap-time" id="lap-current">--:--</div>
+          <div class="lap-label">Current Lap</div>
+        </div>
+        <div>
+          <div class="lap-time" id="lap-best">--:--</div>
+          <div class="lap-label">Best Lap</div>
+        </div>
+        <div>
+          <div class="lap-time" id="lap-last">--:--</div>
+          <div class="lap-label">Last Lap</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;text-align:center">
+        <div>
+          <div style="font-size:18px" id="race-lap">--</div>
+          <div class="lap-label">Lap #</div>
+        </div>
+        <div>
+          <div style="font-size:18px" id="race-pos">--</div>
+          <div class="lap-label">Position</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT: JSON panel -->
+  <div class="json-panel">
+    <div class="json-toolbar">
+      <span>RAW PACKET</span>
+      <div style="display:flex;gap:6px">
+        <button class="btn active" id="btn-freeze" onclick="toggleFreeze()">Live</button>
+        <button class="btn" onclick="copyJson()">Copy</button>
+      </div>
+    </div>
+    <pre id="json-output"><span style="color:var(--muted)">// Waiting for first packet...</span></pre>
+  </div>
+
+</div>
+
+<script>
+  const DRIVETRAIN = { 0: 'FWD', 1: 'RWD', 2: 'AWD' };
+  const CAR_CLASS  = { 0: 'D', 1: 'C', 2: 'B', 3: 'A', 4: 'S1', 5: 'S2', 6: 'X' };
+
+  let frozen = false;
+  let lastData = null;
+  let packetCount = 0;
+
+  fetch('/api/status').then(r => r.json()).then(s => {
+    document.getElementById('udp-port-hint').textContent = s.udpPort;
+  });
+
+  // ---- WebSocket ----
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}`);
+
+  ws.onopen  = () => console.log('[WS] Connected');
+  ws.onclose = () => {
+    document.getElementById('status-dot').className = 'dot';
+    document.getElementById('status-text').textContent = 'Disconnected — reload to reconnect';
+  };
+
+  ws.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    packetCount++;
+    lastData = data;
+    updateMetrics(data);
+    if (!frozen) renderJson(data);
+    document.getElementById('packet-counter').textContent = `${packetCount} pkts`;
+  };
+
+  // ---- Metrics update ----
+  function updateMetrics(d) {
+    const waiting = document.getElementById('waiting');
+    if (waiting) waiting.remove();
+
+    const dot  = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    dot.className = d.isRaceOn ? 'dot live' : 'dot waiting';
+    text.textContent = d.isRaceOn ? 'In Race' : `Car: #${d.carOrdinal ?? '--'} (not racing)`;
+
+    // KPIs
+    setText('kpi-speed', d.speedKph != null ? Math.round(d.speedKph) : '--');
+    setText('kpi-rpm',   d.currentEngineRpm != null ? Math.round(d.currentEngineRpm) : '--');
+    setText('kpi-boost', d.boost != null ? d.boost.toFixed(1) : '--');
+    setText('kpi-drive', d.drivetrainType != null ? (DRIVETRAIN[d.drivetrainType] ?? d.drivetrainType) : '--');
+
+    const gear = d.inputs?.gear ?? d.gear;
+    setText('kpi-gear', gear != null ? (gear === 0 ? 'R' : gear) : '-');
+
+    // RPM bar
+    const rpmPct = d.engineMaxRpm > 0
+      ? Math.min(100, (d.currentEngineRpm / d.engineMaxRpm) * 100)
+      : 0;
+    setWidth('rpm-bar', rpmPct);
+
+    // Inputs
+    if (d.inputs) {
+      setBar('accel',  d.inputs.accel,  255);
+      setBar('brake',  d.inputs.brake,  255);
+      setBar('clutch', d.inputs.clutch, 255);
+      setBar('hand',   d.inputs.handBrake, 255);
+
+      // Steer (-128..127)
+      const steer = d.inputs.steer ?? 0;
+      setText('steer-val', steer);
+      const angle = (steer / 127) * 135;
+      const rad   = (angle - 90) * (Math.PI / 180);
+      const x2    = 50 + 38 * Math.cos(rad);
+      const y2    = 50 + 38 * Math.sin(rad);
+      document.getElementById('steer-needle').setAttribute('x2', x2.toFixed(1));
+      document.getElementById('steer-needle').setAttribute('y2', y2.toFixed(1));
+    }
+
+    // Tire temps
+    if (d.tireTemp) {
+      setTireTemp('tt-fl', d.tireTemp.fl);
+      setTireTemp('tt-fr', d.tireTemp.fr);
+      setTireTemp('tt-rl', d.tireTemp.rl);
+      setTireTemp('tt-rr', d.tireTemp.rr);
+    }
+
+    // Suspension
+    if (d.suspension) {
+      setWidth('susp-fl', (d.suspension.normTravelFl ?? 0) * 100);
+      setWidth('susp-fr', (d.suspension.normTravelFr ?? 0) * 100);
+      setWidth('susp-rl', (d.suspension.normTravelRl ?? 0) * 100);
+      setWidth('susp-rr', (d.suspension.normTravelRr ?? 0) * 100);
+    }
+
+    // Lap times
+    if (d.lapTimes) {
+      setText('lap-current', fmtTime(d.lapTimes.current));
+      setText('lap-best',    fmtTime(d.lapTimes.best));
+      setText('lap-last',    fmtTime(d.lapTimes.last));
+    }
+    setText('race-lap', d.lapNumber ?? '--');
+    setText('race-pos', d.racePosition ?? '--');
+  }
+
+  function setBar(name, value, max) {
+    const pct = Math.min(100, (value / max) * 100);
+    setWidth(`bar-${name}`, pct);
+    setText(`val-${name}`, value ?? 0);
+  }
+
+  function setTireTemp(id, val) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = val != null ? Math.round(val) : '--';
+    el.style.color = tempColor(val);
+  }
+
+  function tempColor(t) {
+    if (t == null) return 'var(--text)';
+    if (t < 60)  return '#79b8ff';
+    if (t < 80)  return 'var(--green)';
+    if (t < 100) return 'var(--yellow)';
+    return 'var(--accent2)';
+  }
+
+  function fmtTime(sec) {
+    if (sec == null || sec <= 0) return '--:--.---';
+    const m  = Math.floor(sec / 60);
+    const s  = Math.floor(sec % 60);
+    const ms = Math.round((sec % 1) * 1000);
+    return `${m}:${String(s).padStart(2,'0')}.${String(ms).padStart(3,'0')}`;
+  }
+
+  function setText(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  }
+
+  function setWidth(id, pct) {
+    const el = document.getElementById(id);
+    if (el) el.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + '%';
+  }
+
+  // ---- JSON renderer with syntax highlight ----
+  function renderJson(data) {
+    document.getElementById('json-output').innerHTML = syntaxHighlight(JSON.stringify(data, null, 2));
+  }
+
+  function syntaxHighlight(json) {
+    return json
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(
+        /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+        (match) => {
+          if (/^"/.test(match)) {
+            if (/:$/.test(match)) return `<span class="jk">${match}</span>`;
+            return `<span class="js">${match}</span>`;
+          }
+          if (/true|false|null/.test(match)) return `<span class="jb">${match}</span>`;
+          return `<span class="jn">${match}</span>`;
+        }
+      );
+  }
+
+  // ---- Controls ----
+  function toggleFreeze() {
+    frozen = !frozen;
+    const btn = document.getElementById('btn-freeze');
+    btn.textContent = frozen ? 'Frozen' : 'Live';
+    btn.classList.toggle('active', !frozen);
+    if (!frozen && lastData) renderJson(lastData);
+  }
+
+  function copyJson() {
+    if (!lastData) return;
+    navigator.clipboard.writeText(JSON.stringify(lastData, null, 2))
+      .then(() => alert('Copied to clipboard'));
+  }
+</script>
+</body>
+</html>
